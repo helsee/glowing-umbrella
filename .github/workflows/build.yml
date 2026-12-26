@@ -1,0 +1,55 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Projeyi hazirla (zip varsa ac)
+        run: |
+          if [ ! -f settings.gradle.kts ]; then
+            zip=$(find . -iname '*.zip' -not -path './.git/*' | sort -V | tail -n 1)
+            if [ -n "$zip" ]; then
+              echo "Acilan zip: $zip"
+              mkdir -p /tmp/proje
+              unzip -oq "$zip" -d /tmp/proje -x '.github/*'
+              src=/tmp/proje
+            else
+              src=.
+            fi
+            found=$(find "$src" -name settings.gradle.kts | head -n 1)
+            if [ -z "$found" ]; then
+              echo "::error::Repoda proje yok. StatusBar16.zip dosyasini repoya yukle."
+              echo "Repodaki dosyalar:"; find . -type f -not -path './.git/*'
+              exit 1
+            fi
+            dir=$(dirname "$found")
+            if [ "$dir" != "." ]; then cp -r "$dir"/. .; fi
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Derle
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StatusBar16-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
